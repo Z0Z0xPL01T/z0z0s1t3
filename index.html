@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Neon Secure Portal</title>
+  <meta name="description" content="Gizlilik odaklı, havalı arayüzlü, istemci tarafı şifrelemeli mini portal" />
+  <!-- Not: GitHub Pages üzerinde gerçek HTTP güvenlik başlıkları ayarlanamaz. Production'a alırken
+       aşağıdaki başlıkları reverse proxy/CDN (Cloudflare, Nginx vb.) ile ekleyin:
+       Content-Security-Policy, Permissions-Policy, Referrer-Policy, X-Content-Type-Options, X-Frame-Options, Strict-Transport-Security -->
+  <style>
+    :root{
+      --bg:#070a0c; --panel:#0e1218; --muted:#94a3b8; --text:#e6f1ff; --brand:#00e0ff; --brand2:#38f9a5; --warn:#ff6b6b; --ok:#22c55e;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:radial-gradient(1100px 600px at 70% 0%, #0b1220 0%, #070a0c 60%);color:var(--text);font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;}
+    a{color:var(--brand)}
+
+    /* Layout */
+    .shell{display:grid;grid-template-columns:280px 1fr;min-height:100vh}
+    .side{background:linear-gradient(180deg, rgba(0,224,255,.06), rgba(56,249,165,.06));border-right:1px solid rgba(0,224,255,.15);padding:18px;position:sticky;top:0;height:100vh}
+    .logo{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.02em}
+    .dot{width:10px;height:10px;border-radius:999px;background:radial-gradient(circle, var(--brand2), var(--brand));box-shadow:0 0 14px var(--brand)}
+    nav{margin-top:18px;display:grid;gap:8px}
+    .btn{display:flex;align-items:center;gap:10px;border:1px solid rgba(0,224,255,.18);background:rgba(255,255,255,.02);padding:10px 12px;border-radius:12px;cursor:pointer;user-select:none}
+    .btn:hover{background:rgba(0,224,255,.06)}
+    .btn.active{outline:2px solid rgba(56,249,165,.35)}
+
+    main{padding:22px 26px}
+    .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:18px}
+    .card{grid-column:span 12;background:linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.015));border:1px solid rgba(56,249,165,.18);border-radius:18px;padding:16px 16px 18px;box-shadow:0 0 0 1px rgba(0,224,255,.05) inset}
+    .card.half{grid-column:span 6}
+    .card.third{grid-column:span 4}
+    @media(max-width:980px){.shell{grid-template-columns:1fr}.side{position:static;height:auto}.card.half,.card.third{grid-column:span 12}}
+    h1{margin:0 0 10px;font-size:clamp(20px,3.8vw,30px)}
+    h2{margin:0 0 10px;font-size:clamp(18px,3.2vw,24px)}
+    p,pre,code,small{color:var(--muted)}
+
+    /* Terminal */
+    .term{background:#0b0f15;border:1px solid rgba(0,224,255,.18);border-radius:12px;padding:12px;height:240px;overflow:auto;font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}
+    .kbd{font-family:inherit;background:#0b0f15;border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:2px 6px}
+
+    /* Vault */
+    .row{display:flex;gap:8px;flex-wrap:wrap}
+    input,button,textarea,select{background:#0b0f15;border:1px solid rgba(255,255,255,.12);color:var(--text);border-radius:10px;padding:10px 12px;font-size:14px}
+    button{cursor:pointer}
+    button.primary{border-color:rgba(56,249,165,.3)}
+    button.primary:hover{background:rgba(56,249,165,.08)}
+
+    /* Logs */
+    table{width:100%;border-collapse:collapse}
+    th,td{border-bottom:1px dashed rgba(255,255,255,.08);text-align:left;padding:8px}
+    .ok{color:var(--ok)} .warn{color:var(--warn)}
+
+    /* Consent bar */
+    .consent{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;background:#0b0f15;border:1px solid rgba(56,249,165,.25);border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center;z-index:10}
+
+    /* Matrix bg */
+    #bg{position:fixed;inset:0;z-index:-1;opacity:.22;}
+  </style>
+</head>
+<body>
+  <canvas id="bg" aria-hidden="true"></canvas>
+  <div class="shell">
+    <aside class="side">
+      <div class="logo"><span class="dot"></span> Neon Secure Portal</div>
+      <nav id="nav"></nav>
+      <div style="margin-top:14px;font-size:12px;color:var(--muted)">Gizlilik öncelikli demo. IP veya kişisel veri toplamaz.</div>
+    </aside>
+
+    <main>
+      <section class="grid" id="view-home">
+        <div class="card half">
+          <h1>Hoş geldin 👋</h1>
+          <p>Bu portal, <b>gizlilik</b> ve <b>güvenlik</b> odaklıdır: İstemci tarafı şifreleme, rıza yönetimi, anonimleştirilmiş etkinlik kayıtları (IP olmadan), indirilebilir log’lar ve havalı bir arayüz.</p>
+          <ul>
+            <li>🔒 <b>Vault:</b> Web Crypto ile AES‑GCM şifreleme (tarayıcıda).</li>
+            <li>🧮 <b>Etkinlik Kayıtları:</b> Salt’lı fingerprint (IP yok), opt‑in rıza ile.</li>
+            <li>🖥️ <b>Terminal:</b> Görsel komut simülasyonu (showcase).</li>
+            <li>⚙️ <b>Ayarlar:</b> Rıza, veri saklama süresi, export/import.</li>
+          </ul>
+        </div>
+        <div class="card half">
+          <h2>Hızlı Başlangıç</h2>
+          <ol>
+            <li><span class="kbd">Vault</span> sekmesinde bir parola belirle ve not kaydet.</li>
+            <li><span class="kbd">Logs</span> sekmesinde kayıtları izle, JSON olarak indir.</li>
+            <li><span class="kbd">Settings</span> sekmesinde saklama süresi ve rıza yönetimini düzenle.</li>
+          </ol>
+          <small>Not: Bu demo <b>kişisel veri</b> işlemez. Gerçek projede KVKK/GDPR uyumlu aydınlatma ve çerez rızası ekleyiniz.</small>
+        </div>
+        <div class="card third"><h2>Durum</h2><div id="status"></div></div>
+        <div class="card third"><h2>Hızlı Araçlar</h2>
+          <div class="row">
+            <button class="primary" onclick="to('vault')">Vault'a git</button>
+            <button onclick="to('terminal')">Terminal aç</button>
+            <button onclick="to('logs')">Kayıtları gör</button>
+          </div>
+        </div>
+        <div class="card third"><h2>Güvenlik İpuçları</h2>
+          <ul>
+            <li>Gerçek sunucuda <b>HTTPS + HSTS</b> zorunlu.</li>
+            <li><b>CSP</b>: default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'.</li>
+            <li>Üçüncü parti scriptleri minimum tut.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="grid" id="view-vault" hidden>
+        <div class="card half">
+          <h2>🔒 Şifreli Vault</h2>
+          <p>İçerikler tarayıcıda AES‑GCM ile şifrelenir ve <i>yalnızca</i> senin parolan ile çözülebilir. Sunucuya gönderim yapılmaz.</p>
+          <div class="row" style="margin-bottom:8px">
+            <input id="vault-pass" type="password" placeholder="Parola (en az 10 karakter)" style="flex:1" />
+            <button class="primary" onclick="vaultSetPass()">Parolayı Ayarla</button>
+          </div>
+          <textarea id="vault-note" rows="6" placeholder="Buraya not yaz..."></textarea>
+          <div class="row" style="margin-top:8px">
+            <button class="primary" onclick="vaultSave()">Şifrele & Kaydet</button>
+            <button onclick="vaultLoad()">Çöz & Göster</button>
+            <button onclick="vaultClear()">Sil</button>
+          </div>
+          <small id="vault-hint"></small>
+        </div>
+        <div class="card half">
+          <h2>📦 Dışa/İçe Aktar</h2>
+          <div class="row"><button onclick="exportFile('vault.json', localStorage.getItem('vault_blob')||'{}')">Vault'u JSON indir</button>
+          <input type="file" id="import-file" accept="application/json" onchange="importVault(event)"/></div>
+          <p>Aktardığın JSON sadece <b>şifreli</b> veriyi içerir. Parola olmadan okunamaz.</p>
+        </div>
+      </section>
+
+      <section class="grid" id="view-terminal" hidden>
+        <div class="card">
+          <h2>🖥️ Terminal Simülatörü</h2>
+          <div class="term" id="term"></div>
+          <div class="row" style="margin-top:8px">
+            <input id="cmd" placeholder="komut yaz… (help)" style="flex:1"/> 
+            <button class="primary" onclick="runCmd()">Çalıştır</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid" id="view-logs" hidden>
+        <div class="card">
+          <h2>🧮 Etkinlik Kayıtları</h2>
+          <p>Bu kayıtlar <b>yalnızca rıza verdiysen</b> tutulur. IP adresi kaydedilmez. Tarayıcı fingerprint'i, rastgele salt ile hash'lenir.</p>
+          <div class="row" style="margin-bottom:8px">
+            <button class="primary" onclick="downloadLogs()">JSON indir</button>
+            <button onclick="clearLogs()">Logları temizle</button>
+            <select id="retention" onchange="setRetention(this.value)">
+              <option value="7">Saklama: 7 gün</option>
+              <option value="30">Saklama: 30 gün</option>
+              <option value="90">Saklama: 90 gün</option>
+              <option value="365">Saklama: 365 gün</option>
+            </select>
+          </div>
+          <table id="logTable"><thead><tr><th>Zaman</th><th>Olay</th><th>Detay</th><th>Durum</th></tr></thead><tbody></tbody></table>
+        </div>
+      </section>
+
+      <section class="grid" id="view-settings" hidden>
+        <div class="card half">
+          <h2>⚙️ Ayarlar & Rıza</h2>
+          <div class="row">
+            <label><input type="checkbox" id="consentBox" onchange="toggleConsent()"/> Etkinlik kaydı için rıza veriyorum</label>
+          </div>
+          <p>Rıza geri çekildiğinde yeni kayıt tutulmaz ve mevcut kayıtları temizlemeyi seçebilirsin.</p>
+          <button onclick="clearLogs()">Tüm Kayıtları Temizle</button>
+          <p style="margin-top:12px">Veri politikası: Bu demo <b>kişisel veri</b> işlemez. Toplanan olaylar: gezinme, buton tıklamaları, hatalar (IP YOK).</p>
+        </div>
+        <div class="card half">
+          <h2>🔧 Entegrasyon (Not)</h2>
+          <p>Gerçek ortamda, IP anonimleştirme ve KVKK aydınlatması ile birlikte <i>sunucu tarafı</i> endpoint'e <code>POST</code> atabilirsiniz. Bu demo gönderim yapmaz.</p>
+          <pre>/* Örnek (devre dışı):
+fetch('https://example-logger.yourdomain/log',{
+  method:'POST',headers:{'Content-Type':'application/json'},
+  body: JSON.stringify(eventObj)
+});*/</pre>
+        </div>
+      </section>
+
+      <section class="grid" id="view-about" hidden>
+        <div class="card">
+          <h2>🛈 Hakkında</h2>
+          <p>Bu proje, gösterişli bir arayüz ile gizlilik‑öncelikli mimariyi birleştirir: minimum veri, maksimum şeffaflık.</p>
+          <ul>
+            <li>Loglar LocalStorage'da tutulur; rıza yoksa tutulmaz.</li>
+            <li>Fingerprint = SHA‑256(UA + platform + dil + salt). IP dahil edilmez.</li>
+            <li>Vault içerikleri AES‑GCM ile şifrelenir.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Rıza Çubuğu -->
+  <div class="consent" id="consentBar" hidden>
+    <span>Etkinlik kaydı için rıza veriyor musun? (IP tutulmaz)</span>
+    <button class="primary" onclick="setConsent(true)">Evet</button>
+    <button onclick="setConsent(false)">Hayır</button>
+  </div>
+
+  <script>
+    // ===== Matrix benzeri arka plan =====
+    (function(){
+      const c = document.getElementById('bg');
+      const x = c.getContext('2d');
+      let w,h,cols,fs=14,drops=[]; const glyph='01ΔΞ╳◆◈░▒▓';
+      const resize=()=>{w=c.width=innerWidth;h=c.height=innerHeight;cols=Math.ceil(w/fs);drops=Array(cols).fill(1)}; resize(); addEventListener('resize',resize);
+      (function loop(){x.fillStyle='rgba(7,10,12,.12)';x.fillRect(0,0,w,h);x.fillStyle='rgba(0,224,255,.6)';x.font=fs+'px monospace';
+        for(let i=0;i<drops.length;i++){const ch=glyph[Math.random()*glyph.length|0];x.fillText(ch,i*fs,drops[i]*fs);if(drops[i]*fs>h&&Math.random()>0.975)drops[i]=0; drops[i]++}
+        requestAnimationFrame(loop);
+      })();
+    })();
+
+    // ===== Basit router =====
+    const routes=['home','vault','terminal','logs','settings','about'];
+    const nav = document.getElementById('nav');
+    routes.forEach(r=>{const b=document.createElement('div'); b.className='btn'; b.id='btn-'+r; b.textContent=r.toUpperCase(); b.onclick=()=>to(r); nav.appendChild(b)});
+    function to(r){ routes.forEach(v=>{document.getElementById('view-'+v).hidden = v!==r; document.getElementById('btn-'+v).classList.toggle('active', v===r)}); track('navigate',{to:r}) }
+
+    // ===== Status =====
+    const statusEl = document.getElementById('status');
+    function setStatus(msg,type='ok'){statusEl.innerHTML = `<span class="${type}">●</span> ${msg}`}
+
+    // ===== Rıza & Loglama =====
+    const LS = (k,v)=>v===undefined? JSON.parse(localStorage.getItem(k)||'null') : (localStorage.setItem(k,JSON.stringify(v)),v)
+    const getSalt=()=>{let s=LS('salt'); if(!s){s=crypto.getRandomValues(new Uint8Array(16)); LS('salt',Array.from(s))} return new Uint8Array(LS('salt'))}
+    async function sha256(str){const enc=new TextEncoder();const h=await crypto.subtle.digest('SHA-256',enc.encode(str)); return Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,'0')).join('')}
+    async function fingerprint(){const ua=navigator.userAgent; const lang=navigator.language; const plat=navigator.platform; const salt=String.fromCharCode.apply(null,getSalt()); return sha256(ua+'|'+lang+'|'+plat+'|'+salt)}
+
+    function consent(){return !!LS('consent')}
+    function setConsent(v){LS('consent',!!v); document.getElementById('consentBar').hidden=true; track('consent',{value:v}); if(!v) clearLogs(); setStatus(v?'Rıza verildi. Kayıt aktif.':'Rıza reddedildi. Kayıt pasif.','warn')}
+    function toggleConsent(){ setConsent(document.getElementById('consentBox').checked) }
+
+    function retention(){return +(LS('retention')||30)}
+    function setRetention(v){LS('retention',+v); document.getElementById('retention').value=+v; track('retention',{days:+v})}
+
+    async function track(event, detail){ try{
+      if(!consent()) return; // rıza yoksa log yazma
+      const fp = await fingerprint();
+      const entry = { t: Date.now(), event, detail: detail||null, fp, status:'ok' };
+      const logs = LS('logs')||[]; logs.push(entry); LS('logs',logs); prune(); renderLogs();
+    }catch(e){console.error(e)} }
+
+    function prune(){ const ms = retention()*86400000; const cutoff = Date.now()-ms; const logs = (LS('logs')||[]).filter(l=>l.t>=cutoff); LS('logs',logs) }
+
+    function renderLogs(){ const tbody=document.querySelector('#logTable tbody'); if(!tbody) return; tbody.innerHTML='';
+      (LS('logs')||[]).slice().reverse().forEach(l=>{ const tr=document.createElement('tr'); const d=new Date(l.t).toLocaleString(); tr.innerHTML=`<td>${d}</td><td>${l.event}</td><td><code>${JSON.stringify(l.detail)||''}</code></td><td class="ok">ok</td>`; tbody.appendChild(tr) }) }
+
+    function downloadLogs(){ const data=JSON.stringify(LS('logs')||[],null,2); exportFile('logs.json',data) }
+    function clearLogs(){ LS('logs',[]); renderLogs(); setStatus('Loglar temizlendi','warn') }
+
+    // İlk açılışta rıza çubuğu
+    (function initConsent(){ const bar=document.getElementById('consentBar'); if(LS('consent')===null) bar.hidden=false; document.getElementById('consentBox').checked=!!LS('consent') })()
+
+    // ===== Vault (AES-GCM) =====
+    let vaultKey=null;
+    async function vaultSetPass(){ const pass=document.getElementById('vault-pass').value||''; if(pass.length<10){setStatus('Parola çok kısa (≥10)','warn'); return}
+      const enc=new TextEncoder().encode(pass); const keyMat=await crypto.subtle.importKey('raw',enc,{name:'PBKDF2'},false,['deriveKey']);
+      const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:getSalt(),iterations:200000,hash:'SHA-256'},keyMat,{name:'AES-GCM',length:256},false,['encrypt','decrypt']); vaultKey=key; setStatus('Parola ayarlandı.','ok'); track('vault_pass_set') }
+
+    async function vaultSave(){ if(!vaultKey){setStatus('Önce parola ayarla','warn'); return}
+      const note=document.getElementById('vault-note').value||''; const iv=crypto.getRandomValues(new Uint8Array(12));
+      const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},vaultKey,new TextEncoder().encode(note));
+      const blob={iv:Array.from(iv), ct:Array.from(new Uint8Array(ct))}; localStorage.setItem('vault_blob', JSON.stringify(blob)); setStatus('Vault kaydedildi','ok'); track('vault_save',{len:note.length}) }
+
+    async function vaultLoad(){ const blob=localStorage.getItem('vault_blob'); if(!blob){setStatus('Kayıt yok','warn'); return}
+      if(!vaultKey){setStatus('Önce parola ayarla','warn'); return}
+      const {iv,ct}=JSON.parse(blob); try{ const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(iv)},vaultKey,new Uint8Array(ct));
+        document.getElementById('vault-note').value=new TextDecoder().decode(pt); setStatus('Vault çözüldü','ok'); track('vault_load')
+      }catch(e){ setStatus('Parola yanlış veya veri bozuk','warn'); track('vault_error',{e:String(e)}) }
+    }
+
+    function vaultClear(){ localStorage.removeItem('vault_blob'); document.getElementById('vault-note').value=''; setStatus('Vault silindi','warn'); track('vault_clear') }
+
+    async function importVault(e){ const f=e.target.files[0]; if(!f) return; const txt=await f.text(); localStorage.setItem('vault_blob',txt); setStatus('Vault içe aktarıldı','ok'); track('vault_import') }
+
+    // ===== Terminal =====
+    const term=document.getElementById('term'); const cmd=document.getElementById('cmd');
+    function print(line){ term.textContent+="\n"+line; term.scrollTop=term.scrollHeight }
+    function runCmd(){ const c=cmd.value.trim(); if(!c) return; print('> '+c); cmd.value='';
+      if(c==='help') print('komutlar: help, status, time, about');
+      else if(c==='status') print('status: ok — rıza '+(consent()?'var':'yok')+', retention '+retention()+'g');
+      else if(c==='time') print(new Date().toString());
+      else if(c==='about') print('Neon Secure Portal — privacy-first demo');
+      else print('komut bulunamadı');
+      track('terminal_cmd',{cmd:c});
+    }
+
+    // ===== Utils =====
+    function exportFile(name,content){ const blob=new Blob([content],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000) }
+
+    // ===== Init =====
+    document.getElementById('retention').value=retention();
+    renderLogs();
+    to('home');
+    track('load');
+  </script>
+</body>
+</html>
